@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mes heures</title>
+<meta name="theme-color" content="#d7e0ff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Mes heures">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="sky" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<main id="home" class="view"></main>
+<main id="history" class="view" hidden></main>
+
+<nav class="dock">
+  <div class="tabs glass">
+    <button data-act="tab" data-tab="home" aria-current="page">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.2 2"/></svg>Garde
+    </button>
+    <button data-act="tab" data-tab="history">
+      <svg viewBox="0 0 24 24"><path d="M8 6.5h12M8 12h12M8 17.5h12"/><path d="M4 6.5h.01M4 12h.01M4 17.5h.01" stroke-width="2.6"/></svg>Historique
+    </button>
+  </div>
+  <button class="add glass" data-act="add" aria-label="Ajouter une garde">
+    <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
+</nav>
+
+<div id="toast" class="toast glass" role="status" hidden></div>
+<dialog id="sheet" class="sheet" aria-labelledby="sheetTitle"></dialog>
+<input type="file" id="restoreFile" accept=".json,application/json" hidden>
+
+<script src="app.js"></script>
+</body>
+</html>
