@@ -163,7 +163,7 @@ function dial(s) {
 
 /* ---------- Écran Garde ---------- */
 function renderHome() {
-  const cur = live(), last = cur || db.shifts.filter((s) => s.start <= Date.now()).at(-1), br = cur && openBreak(cur), c = last && calc(last);
+  const cur = live(), last = cur || db.shifts.filter((s) => s.end <= Date.now()).at(-1), br = cur && openBreak(cur), c = last && calc(last);
   let mid, acts;
   const ahead = cur && !br && cur.breaks.find((b) => b.end > nowMin());
   if (cur && br && br.start > nowMin()) {
@@ -473,9 +473,15 @@ $("restoreFile").addEventListener("change", async (e) => {
 const actions = {
   tab: (b) => setTab(b.dataset.tab),
   start() {
-    const t = nowMin(), o = db.shifts.find((s) => t < calc(s).end);
+    const t = nowMin();
+    // Garde saisie à l'avance qui commence bientôt, ou commencée depuis moins de la moitié : la vraie la remplace
+    const plan = db.shifts.find((s) => s.end > t && s.start <= t + 3 * HOUR && t - s.start < s.end - t);
+    const o = db.shifts.find((s) => s !== plan && s.start <= t && t < s.end);
     if (o) return toast(`Une garde est déjà notée jusqu'à ${hm(o.end)}`);
-    change("Garde commencée à " + hm(t), () => db.shifts.push({ id: uid(), start: t, end: null, breaks: [], note: "" }));
+    change(`Garde commencée à ${hm(t)}${plan ? `, remplace celle prévue à ${hm(plan.start)}` : ""}`, () => {
+      if (plan) db.shifts.splice(db.shifts.indexOf(plan), 1);
+      db.shifts.push({ id: plan?.id || uid(), start: t, end: null, breaks: [], note: plan?.note || "" });
+    });
   },
   pause: () => openAsk("pause"),
   resume: () => openAsk("resume"),
