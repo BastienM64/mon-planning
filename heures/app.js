@@ -38,7 +38,7 @@ function nearest(str) {
 }
 
 /* ---------- Données ---------- */
-const blank = () => ({ shifts: [], presets: { nuit: ["20:00", "08:00"], jour: ["08:00", "20:00"] }, lastBackup: null });
+const blank = () => ({ shifts: [], presets: { nuit: ["20:00", "08:00"], pnuit: ["00:00", "01:00"], jour: ["08:00", "20:00"], pjour: ["12:00", "12:30"] }, lastBackup: null });
 const okTime = (s) => /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
 function clean(raw) {
   const out = blank();
@@ -52,7 +52,7 @@ function clean(raw) {
       note: typeof s.note === "string" ? s.note : ""
     });
   }
-  for (const k of ["nuit", "jour"]) { const p = raw.presets?.[k]; if (Array.isArray(p) && okTime(p[0]) && okTime(p[1])) out.presets[k] = [p[0], p[1]]; }
+  for (const k of Object.keys(out.presets)) { const p = raw.presets?.[k]; if (Array.isArray(p) && okTime(p[0]) && okTime(p[1])) out.presets[k] = [p[0], p[1]]; }
   if (num(raw.lastBackup)) out.lastBackup = raw.lastBackup;
   return out;
 }
@@ -94,7 +94,8 @@ const total = (list) => list.reduce((t, s) => { const c = calc(s); t.amp += c.am
 /* Une garde compte entièrement dans la semaine et le mois où elle commence */
 const inWeek = (t) => { const w = monday(t); return db.shifts.filter((s) => monday(s.start) === w); };
 const inMonth = (t) => { const m = monthStart(t); return db.shifts.filter((s) => monthStart(s.start) === m); };
-const isNight = (s) => { const h = new Date(s.start).getHours(); return h >= 18 || h < 5 || ymd(s.start) !== ymd(calc(s).end - 1); };
+const nightSpan = (start, end) => { const h = new Date(start).getHours(); return h >= 18 || h < 5 || ymd(start) !== ymd(end - 1); };
+const isNight = (s) => nightSpan(s.start, calc(s).end);
 
 function demoData() {
   const d = blank(), t0 = new Date(), at = (days, h, m = 0) => new Date(t0.getFullYear(), t0.getMonth(), t0.getDate() - days, h, m).getTime();
@@ -150,14 +151,14 @@ function dial(s) {
     g += `<path d="${arc(s.start, c.amp, R)}" stroke="url(#g)" stroke-width="24"/>`;
     for (const b of s.breaks) {
       const ms = Math.min(b.end ?? c.end, c.end) - b.start;
-      if (ms > 0) g += `<path d="${arc(b.start, ms, R)}" stroke="#fff" stroke-width="24" stroke-linecap="butt"/><path d="${arc(b.start, ms, R)}" stroke="#f0875a" stroke-width="7" stroke-linecap="butt"/>`;
+      if (ms > 0) g += `<path d="${arc(b.start, ms, R)}" style="stroke:var(--cut)" stroke-width="24" stroke-linecap="butt"/><path d="${arc(b.start, ms, R)}" style="stroke:var(--brk)" stroke-width="7" stroke-linecap="butt"/>`;
     }
     const [x, y] = polar(angle(c.end), R);
     g += `<circle cx="${x}" cy="${y}" r="8" fill="#fff" stroke="none"/>`;
   }
-  return `<svg viewBox="0 0 300 300" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9a86f5"/><stop offset="1" stop-color="#2f4fdc"/></linearGradient></defs>
-    <circle cx="150" cy="150" r="${R}" stroke="rgba(255,255,255,.62)" stroke-width="28"/><circle cx="150" cy="150" r="${R}" stroke="rgba(70,84,170,.1)" stroke-width="24"/>
-    <g stroke="#8086ab" stroke-width="1.6">${ticks}</g><g fill="#545a80" stroke="none" font-size="13" font-weight="600" text-anchor="middle">${labels}</g>${g}</svg>`;
+  return `<svg viewBox="0 0 300 300" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--acc2)"/><stop offset="1" style="stop-color:var(--acc)"/></linearGradient></defs>
+    <circle cx="150" cy="150" r="${R}" style="stroke:var(--ring)" stroke-width="28"/><circle cx="150" cy="150" r="${R}" style="stroke:var(--field)" stroke-width="24"/>
+    <g style="stroke:var(--tick)" stroke-width="1.6">${ticks}</g><g style="fill:var(--muted)" stroke="none" font-size="13" font-weight="600" text-anchor="middle">${labels}</g>${g}</svg>`;
 }
 
 /* ---------- Écran Garde ---------- */
@@ -316,6 +317,20 @@ function drawBreaks() {
   $("breaks").innerHTML = draft.breaks.map((b, i) => `<div class="row"><span class="pair"><input type="time" id="ba${i}" data-i="${i}" data-f="a" value="${b.a}" aria-label="Début de la pause ${i + 1}">à<input type="time" id="bb${i}" data-i="${i}" data-f="b" value="${b.b}" aria-label="Fin de la pause ${i + 1}"></span><button class="x" data-act="delbreak" data-i="${i}" aria-label="Retirer la pause ${i + 1}">${I.bin}</button></div>`).join("") +
     `<div class="row"><button class="link" data-act="addbreak">Ajouter une pause</button></div>`;
 }
+/* Première pause : celle des réglages si elle tient dans la garde. Sinon une demi-heure. */
+function nextBreak() {
+  const d = draft, half = 30 * MIN;
+  if (!d.date || !d.start) return { a: db.presets.pnuit[0], b: db.presets.pnuit[1] };
+  const start = timeAfter(new Date(d.date + "T00:00").getTime(), d.start), going = d.live && !d.end;
+  const end = d.end ? timeAfter(start, d.end, true) : going ? Math.max(start, nowMin()) : start + 12 * HOUR;
+  if (!d.breaks.length) {
+    const [a, b] = db.presets[nightSpan(start, d.end ? end : start + 12 * HOUR) ? "pnuit" : "pjour"];
+    if (timeAfter(timeAfter(start, a), b, true) <= end) return { a, b };
+  }
+  if (going) return { a: hm(Math.max(start, end - half)), b: hm(end) };
+  const p = d.breaks.at(-1), from = Math.min(p?.a && p.b ? timeAfter(timeAfter(start, p.a), p.b, true) + 2 * HOUR : start + 4 * HOUR, end - half);
+  return { a: hm(from), b: hm(from + half) };
+}
 /* Transforme la saisie en horaires réels et vérifie leur cohérence */
 function readDraft() {
   const d = draft, fail = (error) => ({ error });
@@ -380,9 +395,16 @@ function openMonths() {
   }).join(""));
 }
 
+const SKINS = { aube: "Aube", lavande: "Lavande", ocean: "Océan", foret: "Forêt", corail: "Corail", rose: "Rose", graphite: "Graphite", nuit: "Nuit" };
+const skin = () => document.documentElement.dataset.skin || "aube";
+function setSkin(k) {
+  document.documentElement.dataset.skin = k;
+  document.querySelector("meta[name=theme-color]")?.setAttribute("content", getComputedStyle(document.documentElement).getPropertyValue("--sky1").trim());
+}
 function openSettings() {
   const p = (k, name) => `<div class="row"><span class="lab">${name}</span><span class="pair"><input type="time" id="p${k}0" data-preset="${k}" data-n="0" value="${db.presets[k][0]}" aria-label="Début, ${name}">à<input type="time" id="p${k}1" data-preset="${k}" data-n="1" value="${db.presets[k][1]}" aria-label="Fin, ${name}"></span></div>`;
-  openSheet(topBar("Réglages") + `<h3>Horaires proposés avec le bouton +</h3><div class="box">${p("nuit", "Nuit")}${p("jour", "Jour")}</div>
+  openSheet(topBar("Réglages") + `<h3>Thème</h3><div class="skins">${Object.entries(SKINS).map(([k, n]) => `<button data-act="skin" data-k="${k}" aria-pressed="${k === skin()}"><i data-skin="${k}"></i>${n}</button>`).join("")}</div>
+    <h3>Horaires proposés</h3><div class="box">${p("nuit", "Nuit")}${p("pnuit", "Pause de nuit")}${p("jour", "Jour")}${p("pjour", "Pause de jour")}</div>
     <h3>Sauvegarde</h3>` + (DEMO ? `<p class="hint">Sauvegarde, restauration et export tableur fonctionnent dans l'appli installée, pas dans cet aperçu.</p>` :
     `<div class="box"><div class="row"><button class="link" data-act="backup">Sauvegarder mes heures</button></div>
       <div class="row"><button class="link" data-act="restore">Restaurer une sauvegarde</button></div>
@@ -463,12 +485,7 @@ const actions = {
   edit(b) { const s = db.shifts.find((x) => x.id === b.dataset.id); if (s) openEdit(s); },
   close: closeSheet,
   preset(b) { [draft.start, draft.end] = db.presets[b.dataset.k]; $("fStart").value = draft.start; $("fEnd").value = draft.end; updateDraft(); },
-  addbreak() {
-    const r = draft.start ? new Date(2000, 0, 1, ...draft.start.split(":").map(Number)).getTime() : 0;
-    const prev = draft.breaks.at(-1), from = prev?.b ? new Date(2000, 0, 1, ...prev.b.split(":").map(Number)).getTime() + 2 * HOUR : r + 4 * HOUR;
-    draft.breaks.push(draft.live && !draft.end ? { a: hm(nowMin() - 30 * MIN), b: hm(nowMin()) } : { a: hm(from), b: hm(from + 30 * MIN) });
-    draft.touched = true; drawBreaks(); updateDraft();
-  },
+  addbreak() { draft.breaks.push(nextBreak()); draft.touched = true; drawBreaks(); updateDraft(); },
   delbreak(b) { draft.breaks.splice(+b.dataset.i, 1); drawBreaks(); updateDraft(); },
   saveshift() {
     const r = updateDraft(true);
@@ -484,6 +501,11 @@ const actions = {
   pickmonth(b) { month = +b.dataset.t; closeSheet(); scrollTo(0, 0); },
   gomonth() { month = monthStart(Date.now()); setTab("history"); },
   settings: openSettings,
+  skin(b) {
+    setSkin(b.dataset.k);
+    if (!DEMO) try { localStorage.setItem("heures:theme", b.dataset.k); } catch (_) {}
+    sheet.querySelectorAll("[data-act=skin]").forEach((x) => x.setAttribute("aria-pressed", x === b));
+  },
   backup, csv,
   restore: () => $("restoreFile").click(),
   toast() { $("toast").hidden = true; toastFn?.(); }
@@ -495,6 +517,7 @@ addEventListener("keydown", (e) => { if (e.key === "Tab") document.documentEleme
 addEventListener("pointerdown", () => document.documentElement.classList.remove("kb"), true);
 
 /* ---------- Démarrage ---------- */
+setSkin(SKINS[skin()] ? skin() : "aube");
 let db = load(), tab = "home", month = monthStart(Date.now());
 render();
 let lastMin = nowMin();

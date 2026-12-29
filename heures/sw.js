@@ -1,5 +1,5 @@
 // Change le numéro de version à chaque mise à jour
-const PREFIX = "heures-", CACHE = PREFIX + "v2";
+const PREFIX = "heures-", CACHE = PREFIX + "v3";
 const FILES = ["./", "index.html", "style.css", "app.js", "manifest.webmanifest", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", (e) => {
