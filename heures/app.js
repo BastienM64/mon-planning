@@ -193,15 +193,28 @@ function renderHome() {
     <button class="tile glass" data-act="gomonth"><span>Cette semaine</span><b class="num">${dur(w.work)}</b><span class="${w.work > SEUIL ? "over" : ""}">${w.work > SEUIL ? `+${dur(w.work - SEUIL)} après 35 h` : plural(w.n, "garde")}</span></button>
     <button class="tile glass" data-act="gomonth"><span>${cap(fdate(now, { month: "long" }))}</span><b class="num">${dur(m.work)}</b><span>${plural(m.n, "garde")}</span></button></section>`;
   if (last) {
-    html += `<section class="list glass"><div><span class="k">Début</span><span class="v num">${hm(last.start)}</span></div>`;
-    html += last.breaks.map((b) => `<div><span class="k">Pause</span><span class="v num">${hm(b.start)} à ${b.end === null ? "…" : `${hm(b.end)}`}</span></div>`).join("");
-    if (!cur) html += `<div><span class="k">Fin</span><span class="v num">${hm(last.end)}</span></div>`;
+    html += `<section class="list glass"><div><span class="k">${cur ? "Début" : "Horaires"}</span><span class="v num">${hm(last.start)}${cur ? "" : ` à ${hm(last.end)}`}</span></div>`;
+    if (last.breaks.length) html += `<div><span class="k">Pause${last.breaks.length > 1 ? "s" : ""}</span><span class="v num">${last.breaks.map((b) => `<span>${hm(b.start)} à ${b.end === null ? "…" : hm(b.end)}</span>`).join(", ")}</span></div>`;
     html += `<button class="link" data-act="edit" data-id="${esc(last.id)}">Modifier les horaires</button></section>`;
   }
   const since = db.lastBackup ?? db.shifts[0]?.start;
   if (!DEMO && since && now - since > 30 * DAY) html += `<div class="alert glass"><span>${db.lastBackup ? `Dernière sauvegarde le ${fdate(db.lastBackup, { day: "numeric", month: "long" })}.` : "Tes heures n'ont encore jamais été sauvegardées."}</span><button class="link" data-act="backup">Sauvegarder</button></div>`;
   $("home").innerHTML = html;
+  fitHome();
 }
+/* Fait tenir l'écran Garde sans défilement : le cadran rétrécit si une ligne s'ajoute */
+function fitHome() {
+  const h = $("home"), d = h.querySelector(".dial");
+  if (h.hidden || !d) return;
+  h.classList.remove("scroll"); d.style.width = ""; d.style.removeProperty("--k");
+  const over = h.scrollHeight - h.clientHeight;
+  if (over > 0) {
+    const w = Math.max(230, d.offsetWidth - over);
+    d.style.width = w + "px"; d.style.setProperty("--k", Math.min(1, w / 300));
+  }
+  h.classList.toggle("scroll", h.scrollHeight > h.clientHeight + 1);
+}
+addEventListener("resize", () => fitHome());
 
 /* ---------- Écran Historique ---------- */
 function shiftRow(s, max) {
@@ -240,6 +253,7 @@ function renderHistory() {
 function render() { if (tab === "home") renderHome(); else renderHistory(); }
 function setTab(t) {
   tab = t;
+  document.documentElement.classList.toggle("fixed", t === "home");
   $("home").hidden = t !== "home"; $("history").hidden = t !== "history";
   document.querySelectorAll(".tabs button").forEach((b) => b.dataset.tab === t ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   render(); scrollTo(0, 0);
@@ -519,7 +533,7 @@ addEventListener("pointerdown", () => document.documentElement.classList.remove(
 /* ---------- Démarrage ---------- */
 setSkin(SKINS[skin()] ? skin() : "aube");
 let db = load(), tab = "home", month = monthStart(Date.now());
-render();
+setTab("home");
 let lastMin = nowMin();
 const tick = () => { if (nowMin() !== lastMin) { lastMin = nowMin(); if (ask && sheet.open) drawAsk(true), ask.touched || ($("askTime").value = hm(ask.t)); else if (!sheet.open) render(); } };
 setInterval(tick, 1000);
